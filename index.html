@@ -74,13 +74,12 @@ button{
 <div id="enter">
   <div id="enterCard">
     <h1>Secret Life of Trees</h1>
-    <p>Enter the gallery</p>
+    <p>Twelve studies in quiet light</p>
     <button id="enterButton">ENTER GALLERY</button>
   </div>
 </div>
 
-<!-- Update src to match your single song file path in SecretLifeofTrees -->
-<audio id="gallerySong" src="assets/music/trees.mp3" preload="auto" loop></audio>
+<audio id="gallerySong" src="assets/SLT.mp3" preload="auto" loop></audio>
 
 <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
 
@@ -88,7 +87,7 @@ button{
 (()=>{
 'use strict';
 
-/* HALL DIMENSIONS (~10x floor area of 14x12 ft room) */
+/* HALL DIMENSIONS (44 x 38 ft) */
 const HALL_W = 44;
 const HALL_D = 38;
 const HALL_H = 14;
@@ -96,7 +95,7 @@ const HALL_H = 14;
 /* SCENE */
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0b0c0a);
-scene.fog = new THREE.FogExp2(0x0b0c0a, 0.016);
+scene.fog = new THREE.FogExp2(0x0b0c0a, 0.015);
 
 const camera = new THREE.PerspectiveCamera(
   62, innerWidth / innerHeight, 0.1, 180
@@ -109,7 +108,7 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 0.52;
+renderer.toneMappingExposure = 0.56;
 renderer.shadowMap.enabled = true;
 document.body.appendChild(renderer.domElement);
 
@@ -170,13 +169,142 @@ const dirLight = new THREE.DirectionalLight(0xd8e2cf, 0.16);
 dirLight.position.set(-10, 14, 10);
 scene.add(dirLight);
 
-const centerPool = new THREE.PointLight(0xe6eadc, 18, 45, 2);
+const centerPool = new THREE.PointLight(0xe6eadc, 16, 44, 2);
 centerPool.position.set(0, 10, 0);
 scene.add(centerPool);
 
-const northPool = new THREE.PointLight(0xdde6d5, 14, 34, 2);
-northPool.position.set(0, 9, -HALL_D / 4);
-scene.add(northPool);
+/* Wall wash lights so framed photos read clearly in the dim hall */
+const wallLights = [
+  [-10, 6.2, -HALL_D / 2 + 3.2],
+  [ 10, 6.2, -HALL_D / 2 + 3.2],
+  [-HALL_W / 2 + 3.2, 6.2, -8],
+  [-HALL_W / 2 + 3.2, 6.2,  8],
+  [ HALL_W / 2 - 3.2, 6.2, -8],
+  [ HALL_W / 2 - 3.2, 6.2,  8]
+];
+wallLights.forEach(([lx, ly, lz]) => {
+  const p = new THREE.PointLight(0xffe9cc, 14, 20, 2);
+  p.position.set(lx, ly, lz);
+  scene.add(p);
+});
+
+/* FRAMED PHOTOGRAPHS (12 WORKS) */
+const frameMat = new THREE.MeshStandardMaterial({
+  color: 0x26211b, roughness: 0.65
+});
+
+const baseImgMat = new THREE.MeshBasicMaterial({
+  color: 0xffffff, side: THREE.DoubleSide
+});
+
+const loader = new THREE.TextureLoader();
+
+function framedPhoto(src, x, y, z, rotY, maxW, maxH){
+  const group = new THREE.Group();
+  group.position.set(x, y, z);
+  group.rotation.y = rotY;
+  hall.add(group);
+
+  const image = new THREE.Mesh(
+    new THREE.PlaneGeometry(1, 1),
+    baseImgMat.clone()
+  );
+  image.position.z = 0.16;
+  image.renderOrder = 3;
+  group.add(image);
+
+  const mat = image.material;
+  let frameParts = [];
+
+  function resizeFrame(w, h){
+    image.geometry.dispose();
+    image.geometry = new THREE.PlaneGeometry(w, h);
+
+    frameParts.forEach(p => {
+      group.remove(p);
+      p.geometry.dispose();
+    });
+    frameParts = [];
+
+    const backing = new THREE.Mesh(
+      new THREE.BoxGeometry(w + 0.34, h + 0.34, 0.16),
+      frameMat
+    );
+    group.add(backing);
+    frameParts.push(backing);
+
+    function bar(bw, bh, bx, by){
+      const p = new THREE.Mesh(
+        new THREE.BoxGeometry(bw, bh, 0.14),
+        frameMat
+      );
+      p.position.set(bx, by, 0.05);
+      group.add(p);
+      frameParts.push(p);
+    }
+
+    bar(w + 0.16, 0.12, 0, h / 2 + 0.03);
+    bar(w + 0.16, 0.12, 0, -h / 2 - 0.03);
+    bar(0.12, h, w / 2 + 0.03, 0);
+    bar(0.12, h, -w / 2 - 0.03, 0);
+  }
+
+  loader.load(
+    src,
+    texture => {
+      texture.colorSpace = THREE.SRGBColorSpace;
+      mat.map = texture;
+      mat.needsUpdate = true;
+
+      const aspect = texture.image.width / texture.image.height;
+      let w = maxW;
+      let h = w / aspect;
+      if(h > maxH){
+        h = maxH;
+        w = h * aspect;
+      }
+      resizeFrame(w, h);
+    },
+    undefined,
+    err => console.error('Failed to load:', src, err)
+  );
+}
+
+/* North Wall (4 photos facing +Z) */
+const northZ = -HALL_D / 2 + 0.24;
+const northWorks = [
+  'assets/Above%20copy.jpg',
+  'assets/InMemory.jpg',
+  'assets/Looming.jpg',
+  'assets/Order%20copy.jpg'
+];
+[-15, -5, 5, 15].forEach((x, i) => {
+  framedPhoto(northWorks[i], x, 3.6, northZ, 0, 6.2, 4.6);
+});
+
+/* West Wall (4 photos facing +X) */
+const westX = -HALL_W / 2 + 0.24;
+const westWorks = [
+  'assets/Walking.jpg',
+  'assets/empty.jpg',
+  'assets/fallen%20copy.jpg',
+  'assets/hidden.jpg'
+];
+[-12, -4, 4, 12].forEach((z, i) => {
+  framedPhoto(westWorks[i], westX, 3.6, z, Math.PI / 2, 5.8, 4.4);
+});
+
+/* East Wall (4 photos facing -X) */
+const eastX = HALL_W / 2 - 0.24;
+const eastWorks = [
+  'assets/knotOwl.jpg',
+  'assets/leaning.jpg',
+  'assets/stark.jpg',
+  'assets/treebird.jpg'
+];
+[-12, -4, 4, 12].forEach((z, i) => {
+  framedPhoto(eastWorks[i], eastX, 3.6, z, -Math.PI / 2, 5.8, 4.4);
+});
 
 /* MOVEMENT */
 const keys = {};
@@ -205,10 +333,10 @@ function update(dt){
   camera.position.z -= Math.cos(yaw) * forward;
 
   camera.position.x = THREE.MathUtils.clamp(
-    camera.position.x, -HALL_W / 2 + 2.0, HALL_W / 2 - 2.0
+    camera.position.x, -HALL_W / 2 + 2.2, HALL_W / 2 - 2.2
   );
   camera.position.z = THREE.MathUtils.clamp(
-    camera.position.z, -HALL_D / 2 + 2.0, HALL_D / 2 - 2.0
+    camera.position.z, -HALL_D / 2 + 2.2, HALL_D / 2 - 2.2
   );
 
   camera.rotation.set(pitch, yaw, 0, 'YXZ');
